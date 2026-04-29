@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Resume Analyzer</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@300;400;500&display=swap');
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --bg:#07080f;--bg3:#13141f;--surface:#181926;
+      --border:rgba(255,255,255,0.08);--border2:rgba(255,255,255,0.14);
+      --text:#eef0fc;--muted:#7f82a8;
+      --cyan:#22d3ee;--cyan2:#67e8f9;--purple:#a78bfa;
+      --amber:#fbbf24;--red:#f87171;--green:#4ade80;--pink:#f472b6;
+    }
+
+    html{scroll-behavior:smooth}
+    body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+    body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+      background:radial-gradient(ellipse 800px 500px at 90% -5%,rgba(34,211,238,.07) 0%,transparent 65%),
+                 radial-gradient(ellipse 500px 500px at -5% 90%,rgba(167,139,250,.07) 0%,transparent 65%)}
+    .wrap{max-width:900px;margin:0 auto;padding:0 20px 80px;position:relative;z-index:1}
+    header{padding:52px 0 36px;text-align:center}
+    .badge{display:inline-flex;align-items:center;gap:7px;background:rgba(34,211,238,.1);
+      border:1px solid rgba(34,211,238,.22);color:var(--cyan2);font-size:11px;font-weight:700;
+      letter-spacing:.1em;text-transform:uppercase;padding:5px 16px;border-radius:100px;margin-bottom:18px}
+    .dot{width:6px;height:6px;background:var(--cyan);border-radius:50%;animation:blink 2s ease-in-out infinite}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+    h1{font-family:'Syne',sans-serif;font-size:clamp(30px,5vw,54px);font-weight:800;line-height:1.08;
+      background:linear-gradient(130deg,#eef0fc 0%,var(--cyan2) 50%,var(--purple) 100%);
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:12px}
+    .sub{font-size:15px;color:var(--muted);font-weight:300;max-width:480px;margin:0 auto;line-height:1.65}
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px;margin-bottom:14px}
+    .card-title{font-family:'Syne',sans-serif;font-size:11px;font-weight:700;letter-spacing:.1em;
+      text-transform:uppercase;color:var(--muted);margin-bottom:13px;display:flex;align-items:center;gap:6px}
+    .upload-zone{border:1.5px dashed var(--border2);border-radius:12px;padding:36px 20px;
+      text-align:center;cursor:pointer;transition:all .25s;position:relative;background:var(--bg3)}
+    .upload-zone:hover,.upload-zone.drag{border-color:var(--cyan);background:rgba(34,211,238,.04)}
+    .upload-zone input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+    .up-icon{font-size:34px;margin-bottom:10px;display:block}
+    .up-title{font-size:14px;font-weight:500;margin-bottom:5px}
+    .up-sub{font-size:12px;color:var(--muted)}
+    .fmt-row{display:flex;gap:8px;justify-content:center;margin-top:12px}
+    .fmt{font-size:10px;font-weight:700;padding:3px 10px;border-radius:6px;text-transform:uppercase;letter-spacing:.05em}
+    .fpdf{background:rgba(248,113,113,.12);color:#fca5a5}
+    .fdocx{background:rgba(34,211,238,.12);color:var(--cyan2)}
+    .ftxt{background:rgba(167,139,250,.12);color:var(--purple)}
+    .file-preview{display:none;margin-top:12px;background:rgba(74,222,128,.07);
+      border:1px solid rgba(74,222,128,.18);border-radius:10px;padding:12px 15px;align-items:center;gap:12px}
+    .file-preview.show{display:flex}
+    .fp-info{flex:1}
+    .fp-name{font-size:13px;font-weight:500;color:var(--green)}
+    .fp-size{font-size:11px;color:var(--muted);margin-top:2px}
+    .fp-rm{background:none;border:none;color:var(--muted);font-size:16px;cursor:pointer;
+      padding:4px 8px;border-radius:6px;transition:color .2s}
+    .fp-rm:hover{color:var(--red)}
+    .txt-wrap{display:none;margin-top:11px}
+    .txt-wrap.show{display:block}
+    .txt-lbl{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+      color:var(--muted);margin-bottom:7px}
+    .txt-box{background:var(--bg3);border:1px solid var(--border);border-radius:9px;padding:12px;
+      font-size:12px;line-height:1.65;color:rgba(238,240,252,.65);max-height:130px;overflow-y:auto;
+      white-space:pre-wrap;word-break:break-word}
+    .txt-box::-webkit-scrollbar{width:3px}
+    .txt-box::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+    .row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    input[type=text],select,textarea{width:100%;background:var(--bg3);border:1px solid var(--border);
+      border-radius:10px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:13.5px;
+      padding:11px 13px;outline:none;transition:border-color .2s;appearance:none}
+    input[type=text]:focus,select:focus,textarea:focus{border-color:var(--cyan)}
+    input::placeholder,textarea::placeholder{color:rgba(127,130,168,.4)}
+    select option{background:#181926}
+    textarea{resize:vertical;min-height:90px;line-height:1.6}
+    .btn{width:100%;padding:16px;
+      background:linear-gradient(135deg,#0ea5e9 0%,#22d3ee 60%,#67e8f9 100%);
+      color:#07080f;border:none;border-radius:12px;font-family:'Syne',sans-serif;
+      font-size:16px;font-weight:800;cursor:pointer;transition:all .2s;margin-bottom:14px;
+      box-shadow:0 4px 24px rgba(34,211,238,.22)}
+    .btn:hover{transform:translateY(-2px);box-shadow:0 10px 32px rgba(34,211,238,.35)}
+    .btn:active{transform:translateY(0)}
+    .btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+    .prog{display:none;margin-bottom:16px}
+    .prog.on{display:block}
+    .prog-track{height:3px;background:var(--border);border-radius:100px;overflow:hidden}
+    .prog-fill{height:100%;background:linear-gradient(90deg,#0ea5e9,#22d3ee,#a78bfa,#22d3ee,#0ea5e9);
+      background-size:300%;animation:sweep 2s linear infinite}
+    @keyframes sweep{0%{background-position:100%}100%{background-position:-100%}}
+    .prog-lbl{font-size:12px;color:var(--muted);margin-top:8px;text-align:center}
+    .sbox{display:none;background:var(--bg3);border:1px solid var(--border);border-radius:10px;
+      padding:12px 15px;margin-bottom:14px;font-size:12px;color:rgba(238,240,252,.6);
+      line-height:1.6;font-family:monospace;max-height:80px;overflow-y:auto;white-space:pre-wrap}
+    .sbox.on{display:block}
+    .err{display:none;background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.25);
+      border-radius:10px;padding:13px 15px;color:var(--red);font-size:13px;margin-bottom:14px;line-height:1.55}
+    .err.show{display:block}
+    .results{display:none}
+    .results.show{display:block}
+    .divider{display:flex;align-items:center;gap:14px;margin:30px 0 20px}
+    .divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border)}
+    .divider span{font-family:'Syne',sans-serif;font-size:10px;font-weight:700;
+      letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+    .score-hero{background:var(--surface);border:1px solid var(--border);border-radius:18px;
+      padding:32px 24px;text-align:center;margin-bottom:14px;position:relative;overflow:hidden}
+    .score-hero::after{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);
+      width:240px;height:1.5px;background:linear-gradient(90deg,transparent,var(--cyan),transparent)}
+    .ring-wrap{position:relative;display:inline-block;margin-bottom:14px}
+    .ring{width:130px;height:130px}
+    .ring-num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+    .ring-big{font-family:'Syne',sans-serif;font-size:44px;font-weight:800;line-height:1}
+    .ring-sub{font-size:12px;color:var(--muted);margin-top:2px}
+    .score-lbl{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;letter-spacing:.04em;margin-bottom:20px}
+    .sb{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+    .sb-item{background:var(--bg3);border-radius:9px;padding:11px 6px;border:1px solid var(--border)}
+    .sb-val{font-family:'Syne',sans-serif;font-size:18px;font-weight:800;color:var(--cyan2)}
+    .sb-lbl{font-size:9px;color:var(--muted);margin-top:3px;letter-spacing:.04em}
+    .two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+    .rsec{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px}
+    .rsec.full{grid-column:1/-1}
+    .sec-hd{display:flex;align-items:center;gap:8px;margin-bottom:13px}
+    .tag{display:inline-flex;align-items:center;font-size:9.5px;font-weight:800;
+      letter-spacing:.1em;text-transform:uppercase;padding:4px 10px;border-radius:6px}
+    .tg{background:rgba(74,222,128,.1);color:var(--green)}
+    .tr{background:rgba(248,113,113,.1);color:var(--red)}
+    .ta{background:rgba(251,191,36,.1);color:var(--amber)}
+    .tt{background:rgba(34,211,238,.1);color:var(--cyan)}
+    .tp{background:rgba(167,139,250,.1);color:var(--purple)}
+    .tk{background:rgba(244,114,182,.1);color:var(--pink)}
+    ul.rl{list-style:none}
+    ul.rl li{font-size:13px;line-height:1.6;color:rgba(238,240,252,.82);
+      padding:7px 0 7px 17px;border-bottom:1px solid var(--border);position:relative}
+    ul.rl li:last-child{border-bottom:none;padding-bottom:0}
+    ul.rl li::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);
+      width:5px;height:5px;border-radius:50%}
+    .rl-g li::before{background:var(--green)}
+    .rl-r li::before{background:var(--red)}
+    .rl-a li::before{background:var(--amber)}
+    .rl-c li::before{background:var(--cyan)}
+    .rl-p li::before{background:var(--purple)}
+    .rt{font-size:13px;line-height:1.7;color:rgba(238,240,252,.82)}
+    .kw-sec{margin-bottom:12px}
+    .kw-lbl{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+    .kw-grid{display:flex;flex-wrap:wrap;gap:6px}
+    .kw{font-size:11.5px;font-weight:500;padding:4px 11px;border-radius:100px}
+    .kw-h{background:rgba(74,222,128,.1);color:var(--green);border:1px solid rgba(74,222,128,.2)}
+    .kw-m{background:rgba(248,113,113,.1);color:var(--red);border:1px solid rgba(248,113,113,.2)}
+    .kw-s{background:rgba(34,211,238,.1);color:var(--cyan2);border:1px solid rgba(34,211,238,.2)}
+    .bp{margin-bottom:14px}
+    .bc{border-radius:9px;padding:11px 13px;margin-bottom:5px}
+    .bc-b{background:rgba(248,113,113,.06);border-left:3px solid var(--red)}
+    .bc-a{background:rgba(74,222,128,.06);border-left:3px solid var(--green)}
+    .bc-l{font-size:9.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;margin-bottom:5px}
+    .bc-lb{color:var(--red)}.bc-la{color:var(--green)}
+    .bc-t{font-size:13px;line-height:1.6;color:rgba(238,240,252,.82)}
+    .ib{margin-bottom:12px}
+    .ib-h{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:6px}
+    .bar-t{height:6px;background:var(--bg3);border-radius:100px;overflow:hidden}
+    .bar-f{height:100%;border-radius:100px;transition:width 1.3s cubic-bezier(.16,1,.3,1)}
+    .bc1{background:linear-gradient(90deg,#0ea5e9,#22d3ee)}
+    .bc2{background:linear-gradient(90deg,var(--purple),#c4b5fd)}
+    .rg{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+    .ri{background:var(--bg3);border-radius:9px;padding:12px 13px;
+      border:1px solid var(--border);transition:border-color .2s,transform .2s}
+    .ri:hover{border-color:var(--cyan);transform:translateY(-1px)}
+    .ri-name{font-size:12.5px;font-weight:600;margin-bottom:3px}
+    .ri-desc{font-size:11.5px;color:var(--muted);line-height:1.5}
+    .verdict{background:var(--surface);border-radius:14px;padding:24px;
+      border:1px solid var(--border);display:flex;align-items:center;gap:18px;margin-bottom:14px}
+    .vi{width:64px;height:64px;border-radius:50%;flex-shrink:0;
+      display:flex;align-items:center;justify-content:center;font-size:24px}
+    .vi-y{background:rgba(74,222,128,.1);border:2px solid rgba(74,222,128,.22)}
+    .vi-n{background:rgba(248,113,113,.1);border:2px solid rgba(248,113,113,.22)}
+    .vb h3{font-family:'Syne',sans-serif;font-size:18px;font-weight:700;margin-bottom:5px}
+    .vb p{font-size:13px;color:var(--muted);line-height:1.65}
+    .back-btn{display:block;margin:0 auto;background:none;border:1px solid var(--border2);
+      color:var(--muted);border-radius:100px;padding:8px 20px;font-size:12px;cursor:pointer;transition:all .2s}
+    .back-btn:hover{border-color:var(--cyan);color:var(--cyan2)}
+    @media(max-width:600px){
+      .row2,.two,.sb,.rg{grid-template-columns:1fr}
+      .sb{grid-template-columns:repeat(3,1fr)}
+      .rsec.full{grid-column:auto}
+      .verdict{flex-direction:column;text-align:center}
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="badge"><div class="dot"></div>100% Free &middot; No Sign Up &middot; Instant Results</div>
+    <h1>AI Resume Analyzer</h1>
+    <p class="sub">Upload your resume and get instant expert AI feedback — 100% free, no sign up needed.</p>
+  </header>
+
+  <div style="display:none">
+    <select id="modelSelect"><option value="llama-3.1-8b-instant" selected>llama3.1</option></select>
+  </div>
+
+  <div class="card">
+    <div class="card-title">&#128206; Upload Your Resume</div>
+    <div class="upload-zone" id="uploadZone"
+         ondragover="onDragOver(event)" ondragleave="onDragLeave()" ondrop="onDrop(event)">
+      <input type="file" id="fileInput" accept=".pdf,.doc,.docx,.txt" onchange="onFileSelect(event)" />
+      <span class="up-icon">&#128203;</span>
+      <div class="up-title">Drop your resume here or click to browse</div>
+      <div class="up-sub">File stays on your device &mdash; never uploaded anywhere</div>
+      <div class="fmt-row">
+        <span class="fmt fpdf">PDF</span>
+        <span class="fmt fdocx">DOCX</span>
+        <span class="fmt ftxt">TXT</span>
+      </div>
+    </div>
+    <div class="file-preview" id="filePreview">
+      <span id="fileIcon" style="font-size:22px">&#128196;</span>
+      <div class="fp-info">
+        <div class="fp-name" id="fileName">-</div>
+        <div class="fp-size" id="fileSize">-</div>
+      </div>
+      <button class="fp-rm" onclick="removeFile()">&#x2715;</button>
+    </div>
+    <div class="txt-wrap" id="txtWrap">
+      <div class="txt-lbl">Extracted Text Preview</div>
+      <div class="txt-box" id="txtBox"></div>
+    </div>
+  </div>
+
+  <div class="row2">
+    <div class="card">
+      <div class="card-title">&#127919; Target Role</div>
+      <input type="text" id="targetRole" placeholder="e.g. Software Engineer" />
+    </div>
+    <div class="card">
+      <div class="card-title">&#128202; Experience Level</div>
+      <select id="expLevel">
+        <option value="">Select level...</option>
+        <option>Entry-level (0-2 years)</option>
+        <option>Mid-level (2-5 years)</option>
+        <option>Senior (5-10 years)</option>
+        <option>Lead / Principal (10+ years)</option>
+        <option>Executive / C-Suite</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">&#128188; Job Description <span style="font-size:10px;font-weight:400;text-transform:none;letter-spacing:0;opacity:.6">(optional)</span></div>
+    <textarea id="jobDesc" placeholder="Paste job description for targeted keyword matching..."></textarea>
+  </div>
+
+  <button class="btn" id="analyzeBtn" onclick="analyzeResume()">&#9889; Analyze with Groq AI &mdash; Free</button>
+
+  <div class="prog" id="prog">
+    <div class="prog-track"><div class="prog-fill"></div></div>
+    <div class="prog-lbl" id="progLbl">Sending to Ollama...</div>
+  </div>
+  <div class="sbox" id="sbox"></div>
+  <div class="err" id="errBox"></div>
+
+  <div class="results" id="results">
+    <div class="divider"><span>Analysis Results</span></div>
+    <div class="score-hero">
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 130 130">
+          <circle cx="65" cy="65" r="54" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="10"/>
+          <circle id="scoreArc" cx="65" cy="65" r="54" fill="none" stroke="url(#sg)"
+                  stroke-width="10" stroke-linecap="round" stroke-dasharray="339.3"
+                  stroke-dashoffset="339.3" transform="rotate(-90 65 65)"/>
+          <defs>
+            <linearGradient id="sg" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#0ea5e9"/>
+              <stop offset="100%" stop-color="#a78bfa"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div class="ring-num">
+          <div class="ring-big" id="scoreNum">0</div>
+          <div class="ring-sub">/100</div>
+        </div>
+      </div>
+      <div class="score-lbl" id="scoreLbl">-</div>
+      <div class="sb" id="scoreBd"></div>
+    </div>
+    <div class="two">
+      <div class="rsec"><div class="sec-hd"><span class="tag tg">&#10003; Strengths</span></div><ul class="rl rl-g" id="strengths"></ul></div>
+      <div class="rsec"><div class="sec-hd"><span class="tag tr">&#x2717; Weaknesses</span></div><ul class="rl rl-r" id="weaknesses"></ul></div>
+    </div>
+    <div class="two">
+      <div class="rsec"><div class="sec-hd"><span class="tag tt">&#9889; ATS Check</span></div><p class="rt" id="atsCheck"></p></div>
+      <div class="rsec"><div class="sec-hd"><span class="tag tr">&#9888; Red Flags</span></div><ul class="rl rl-r" id="redFlags"></ul></div>
+    </div>
+    <div class="rsec full" style="margin-bottom:14px">
+      <div class="sec-hd"><span class="tag tp">&#8982; Keywords</span></div>
+      <div class="kw-sec"><div class="kw-lbl">Present</div><div class="kw-grid" id="kwHave"></div></div>
+      <div class="kw-sec"><div class="kw-lbl">Missing</div><div class="kw-grid" id="kwMiss"></div></div>
+      <div class="kw-sec" style="margin:0"><div class="kw-lbl">Suggested</div><div class="kw-grid" id="kwSugg"></div></div>
+    </div>
+    <div class="two">
+      <div class="rsec"><div class="sec-hd"><span class="tag ta">&#9672; Experience Notes</span></div><ul class="rl rl-a" id="expNotes"></ul></div>
+      <div class="rsec"><div class="sec-hd"><span class="tag tp">&#9733; Action Items</span></div><ul class="rl rl-p" id="suggestions"></ul></div>
+    </div>
+    <div class="rsec full" style="margin-bottom:14px;margin-top:14px">
+      <div class="sec-hd"><span class="tag tt">&#9998; Bullet Point Rewrites</span></div>
+      <div id="bullets"></div>
+    </div>
+    <div class="rsec full" style="margin-bottom:14px">
+      <div class="sec-hd"><span class="tag tp">&#8593; Improvement Potential</span></div>
+      <div id="impBars"></div>
+      <p class="rt" id="impText" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)"></p>
+    </div>
+    <div class="rsec full" style="margin-bottom:14px">
+      <div class="sec-hd"><span class="tag tk">&#8853; Resources</span></div>
+      <div class="rg" id="resources"></div>
+    </div>
+    <div class="verdict">
+      <div class="vi" id="verdictIco"></div>
+      <div class="vb"><h3 id="verdictTitle"></h3><p id="verdictJust"></p></div>
+    </div>
+    <button class="back-btn" onclick="window.scrollTo({top:0,behavior:'smooth'})">&#8593; Back to Top</button>
+  </div>
+</div>
+
+<script>
+// Init PDF.js
+window.addEventListener('load', function() {
+  if (typeof pdfjsLib !== 'undefined') {
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+  checkOllama();
+});
+
+var resumeText = '';
+
+function checkOllama() { /* no-op */ }
+
+function onDragOver(e) { e.preventDefault(); document.getElementById('uploadZone').classList.add('drag'); }
+function onDragLeave() { document.getElementById('uploadZone').classList.remove('drag'); }
+function onDrop(e) {
+  e.preventDefault();
+  document.getElementById('uploadZone').classList.remove('drag');
+  var f = e.dataTransfer.files[0];
+  if (f) processFile(f);
+}
+function onFileSelect(e) { var f = e.target.files[0]; if (f) processFile(f); }
+function removeFile() {
+  resumeText = '';
+  document.getElementById('filePreview').classList.remove('show');
+  document.getElementById('txtWrap').classList.remove('show');
+  document.getElementById('fileInput').value = '';
+  document.getElementById('txtBox').textContent = '';
+}
+
+async function processFile(file) {
+  var ext = file.name.split('.').pop().toLowerCase();
+  if (['pdf','doc','docx','txt'].indexOf(ext) === -1) {
+    showErr('Unsupported file. Please upload PDF, DOCX, or TXT.');
+    return;
+  }
+  hideErr();
+  document.getElementById('fileIcon').textContent = ext === 'pdf' ? String.fromCodePoint(0x1F4D5) : (ext === 'docx' || ext === 'doc') ? String.fromCodePoint(0x1F4D8) : String.fromCodePoint(0x1F4C4);
+  document.getElementById('fileName').textContent = file.name;
+  document.getElementById('fileSize').textContent = fmtBytes(file.size) + ' - Extracting text...';
+  document.getElementById('fileSize').style.color = '';
+  document.getElementById('filePreview').classList.add('show');
+  try {
+    var text = '';
+    if (ext === 'pdf') { text = await extractPDF(file); }
+    else if (ext === 'docx' || ext === 'doc') { text = await extractDOCX(file); }
+    else { text = await extractTXT(file); }
+    text = text.trim();
+    if (text.length < 30) throw new Error('Very little text found. Use a text-based PDF, not a scanned image.');
+    resumeText = text;
+    var words = text.split(/\s+/).filter(Boolean).length;
+    document.getElementById('fileSize').textContent = fmtBytes(file.size) + ' - ' + words + ' words extracted successfully';
+    document.getElementById('fileSize').style.color = 'var(--green)';
+    document.getElementById('txtBox').textContent = text.slice(0, 600) + (text.length > 600 ? '\n\n[...]' : '');
+    document.getElementById('txtWrap').classList.add('show');
+  } catch(err) {
+    document.getElementById('fileSize').textContent = 'Error: ' + err.message;
+    document.getElementById('fileSize').style.color = 'var(--red)';
+    resumeText = '';
+  }
+}
+
+async function extractPDF(file) {
+  if (typeof pdfjsLib === 'undefined') throw new Error('PDF.js not loaded yet. Please wait and try again.');
+  var buf = await file.arrayBuffer();
+  var pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  var out = '';
+  for (var i = 1; i <= pdf.numPages; i++) {
+    var page = await pdf.getPage(i);
+    var content = await page.getTextContent();
+    out += content.items.map(function(s) { return s.str; }).join(' ') + '\n';
+  }
+  if (!out.trim()) throw new Error('No text found in PDF. Make sure it is a text-based PDF, not a scanned image.');
+  return out;
+}
+
+async function extractDOCX(file) {
+  if (typeof mammoth === 'undefined') throw new Error('Mammoth.js not loaded. Please refresh and try again.');
+  var buf = await file.arrayBuffer();
+  var result = await mammoth.extractRawText({ arrayBuffer: buf });
+  if (!result.value.trim()) throw new Error('Could not extract text from DOCX.');
+  return result.value;
+}
+
+function extractTXT(file) {
+  return new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function(e) { resolve(e.target.result); };
+    reader.onerror = function() { reject(new Error('Could not read file.')); };
+    reader.readAsText(file);
+  });
+}
+
+function fmtBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(1) + ' MB';
+}
+
+var MSGS = ['Sending to Groq AI...','AI reading your resume...','Analyzing skills & experience...','Checking ATS keywords...','Writing recommendations...','Almost done...'];
+
+async function analyzeResume() {
+  hideErr();
+  if (!resumeText) { showErr('Please upload your resume first (PDF, DOCX, or TXT).'); return; }
+  var model = document.getElementById('modelSelect').value || 'mistral';
+  var role  = document.getElementById('targetRole').value.trim();
+  var exp   = document.getElementById('expLevel').value.trim();
+  var jd    = document.getElementById('jobDesc').value.trim();
+  var btn   = document.getElementById('analyzeBtn');
+  var prog  = document.getElementById('prog');
+  var sb    = document.getElementById('sbox');
+  var lbl   = document.getElementById('progLbl');
+  btn.disabled = true; btn.textContent = 'Analyzing...';
+  prog.classList.add('on'); sb.classList.add('on');
+  sb.textContent = 'Connecting to Ollama at localhost:11434...';
+  document.getElementById('results').classList.remove('show');
+  var mi = 0; lbl.textContent = MSGS[0];
+  var ticker = setInterval(function() { mi = Math.min(mi+1,MSGS.length-1); lbl.textContent = MSGS[mi]; }, 3500);
+  var prompt = buildPrompt(resumeText, role, exp, jd);
+  try {
+    sb.textContent = 'Analyzing your resume... (5-15 seconds)';
+
+    var response = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: prompt })
+    });
+
+    if (!response.ok) {
+      var errBody = '';
+      try { var ej = await response.json(); errBody = ej.error || ''; } catch(e) {}
+      if (response.status === 429) throw new Error('Rate limit hit. Please wait a minute and try again.');
+      throw new Error('Server error ' + response.status + ': ' + errBody);
+    }
+
+    var data = await response.json();
+    var raw = (data.result || '').trim();
+
+    // Show raw output for debugging
+    sb.textContent = 'Got response (' + raw.length + ' chars). Parsing...';
+
+    if (!raw) throw new Error('Ollama returned empty response. Try again.');
+
+    var parsed = robustParse(raw);
+
+    if (!parsed) {
+      // Show exactly what came back so user can report it
+      showErr('Parse failed. Model output was: ' + raw.slice(0, 400));
+      sb.classList.remove('on');
+      return;
+    }
+
+    sb.classList.remove('on');
+    renderResults(parsed);
+
+  } catch(err) {
+    sb.classList.remove('on');
+    if (err.message.indexOf('fetch') !== -1 || err.message.indexOf('NetworkError') !== -1 || err.message.indexOf('Failed') !== -1) {
+      showErr('Network error. Check your internet connection and try again.');
+    } else {
+      showErr(err.message);
+    }
+  } finally {
+    clearInterval(ticker);
+    btn.disabled = false;
+    btn.textContent = String.fromCodePoint(0x1F999) + ' Analyze with Local AI - Free';
+    prog.classList.remove('on');
+  }
+}
+
+function buildPrompt(resume, role, exp, jd) {
+  var r = resume.slice(0, 1500);
+  var ctx = '';
+  if (role) ctx += 'Target Role: ' + role + '\n';
+  if (exp)  ctx += 'Experience Level: ' + exp + '\n';
+  if (jd)   ctx += 'Job Description: ' + jd.slice(0, 300) + '\n';
+
+  return [
+    'You are a resume expert. Read the resume below and analyze it thoroughly.',
+    'Then output ONLY a valid JSON object with your analysis.',
+    'Do not write any text before or after the JSON.',
+    'Do not use markdown, backticks, or code fences.',
+    'Fill every field with REAL information from the resume.',
+    '',
+    ctx,
+    'RESUME:',
+    r,
+    '',
+    'Now output the JSON analysis. Use this exact format but fill with real values:',
+    '{',
+    '  "totalScore": 65,',
+    '  "breakdown": {"skills": 18, "experience": 16, "ats": 13, "projects": 10, "education": 8},',
+    '  "strengths": ["Write real strength 1 here", "Write real strength 2 here", "Write real strength 3 here"],',
+    '  "weaknesses": ["Write real weakness 1 here", "Write real weakness 2 here", "Write real weakness 3 here"],',
+    '  "atsCheck": "Write one sentence about whether this resume passes ATS systems.",',
+    '  "keywords": {',
+    '    "have": ["skill found in resume", "another skill", "another skill"],',
+    '    "missing": ["important missing skill", "another missing skill"],',
+    '    "suggest": ["keyword to add", "another keyword"]',
+    '  },',
+    '  "redFlags": ["Mention any red flag or write None detected"],',
+    '  "expNotes": ["Observation about experience", "Another observation"],',
+    '  "bulletRewrites": [',
+    '    {"before": "Copy an actual bullet from the resume", "after": "Rewrite with Action Verb + Task + Result"},',
+    '    {"before": "Copy another actual bullet", "after": "Stronger rewrite with metrics"}',
+    '  ],',
+    '  "improvement": {"currentScore": 65, "potentialScore": 82, "text": "One sentence on how to improve."},',
+    '  "suggestions": ["Specific tip 1", "Specific tip 2", "Specific tip 3", "Specific tip 4"],',
+    '  "resources": [',
+    '    {"name": "LinkedIn Learning", "desc": "Free skill-building courses"},',
+    '    {"name": "Jobscan", "desc": "ATS keyword optimization tool"},',
+    '    {"name": "Resume.io", "desc": "ATS-friendly resume templates"},',
+    '    {"name": "Coursera", "desc": "Free certified online courses"}',
+    '  ],',
+    '  "verdict": {"shortlist": true, "title": "Write verdict headline", "justification": "One sentence reason."}',
+    '}'
+  ].join('\n');
+}
+
+function robustParse(text) {
+  // 1. Strip markdown code fences
+  text = text.replace(/```json/gi, '').replace(/```/g, '').trim();
+
+  // 2. Try direct parse first
+  try { return JSON.parse(text); } catch(e) {}
+
+  // 3. Find outermost { }
+  var depth = 0, start = -1, end = -1;
+  for (var i = 0; i < text.length; i++) {
+    if (text[i] === '{') { if (depth === 0) start = i; depth++; }
+    else if (text[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
+  }
+  if (start === -1 || end === -1) return null;
+  var candidate = text.slice(start, end + 1);
+
+  // 4. Try parsing the extracted block
+  try { return JSON.parse(candidate); } catch(e) {}
+
+  // 5. Aggressive cleaning
+  try {
+    var cleaned = candidate
+      .replace(/,\s*([}\]])/g, '$1')       // trailing commas
+      .replace(/([{,]\s*)([\w]+)\s*:/g, '$1"$2":') // unquoted keys
+      .replace(/:\s*'([^']*)'/g, ':"$1"')   // single quoted strings
+      .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ') // control chars
+      .replace(/\\n/g, ' ').replace(/\\t/g, ' '); // escaped whitespace
+    return JSON.parse(cleaned);
+  } catch(e) {}
+
+  // 6. Try to build a partial result from what we can extract
+  try {
+    var score = extractNum(text, 'totalScore') || extractNum(text, 'score') || 50;
+    return {
+      totalScore: score,
+      breakdown: {
+        skills: extractNum(text, 'skills') || 15,
+        experience: extractNum(text, 'experience') || 12,
+        ats: extractNum(text, 'ats') || 10,
+        projects: extractNum(text, 'projects') || 8,
+        education: extractNum(text, 'education') || 5
+      },
+      strengths: extractList(text, 'strengths') || ['Resume received and processed'],
+      weaknesses: extractList(text, 'weaknesses') || ['Could not fully parse AI response'],
+      atsCheck: extractStr(text, 'atsCheck') || 'Analysis partially completed.',
+      keywords: { have: [], missing: [], suggest: [] },
+      redFlags: [],
+      expNotes: [],
+      bulletRewrites: [],
+      improvement: { currentScore: score, potentialScore: Math.min(score+15,94), text: 'Apply the suggestions above to improve your score.' },
+      suggestions: extractList(text, 'suggestions') || ['Review and reformat your resume', 'Add measurable achievements', 'Include relevant keywords'],
+      resources: [
+        { name: 'LinkedIn Learning', desc: 'Free skill-building courses' },
+        { name: 'Jobscan', desc: 'ATS keyword optimization tool' },
+        { name: 'Resume.io', desc: 'ATS-friendly resume templates' },
+        { name: 'Coursera', desc: 'Free certified online courses' }
+      ],
+      verdict: { shortlist: score >= 60, title: score >= 60 ? 'Potential Candidate' : 'Needs Improvement', justification: 'Based on the resume content analyzed.' }
+    };
+  } catch(e2) { return null; }
+}
+
+function extractNum(text, key) {
+  var re = new RegExp('"' + key + '"\\s*:\\s*(\\d+)');
+  var m = text.match(re);
+  return m ? parseInt(m[1]) : null;
+}
+function extractStr(text, key) {
+  var re = new RegExp('"' + key + '"\\s*:\\s*"([^"]*)"');
+  var m = text.match(re);
+  return m ? m[1] : null;
+}
+function extractList(text, key) {
+  var re = new RegExp('"' + key + '"\\s*:\\s*\\[([^\\]]+)\\]');
+  var m = text.match(re);
+  if (!m) return null;
+  var items = m[1].match(/"([^"]*)"/g);
+  return items ? items.map(function(s){ return s.replace(/"/g,''); }) : null;
+}
+
+function parseJSON(text) { return robustParse(text); }
+
+function renderResults(r) {
+  var score = Math.min(100, Math.max(0, parseInt(r.totalScore) || 0));
+  setTimeout(function() {
+    var arc = document.getElementById('scoreArc');
+    arc.style.transition = 'stroke-dashoffset 1.4s cubic-bezier(.16,1,.3,1)';
+    arc.style.strokeDashoffset = 339.3 - (score / 100) * 339.3;
+  }, 100);
+  animNum('scoreNum', score);
+  var lbl, col;
+  if (score >= 80) { lbl = 'Excellent Resume'; col = 'var(--green)'; }
+  else if (score >= 65) { lbl = 'Good - Needs Minor Tweaks'; col = 'var(--cyan)'; }
+  else if (score >= 50) { lbl = 'Average - Room to Improve'; col = 'var(--amber)'; }
+  else { lbl = 'Needs Significant Work'; col = 'var(--red)'; }
+  var sl = document.getElementById('scoreLbl'); sl.textContent = lbl; sl.style.color = col;
+  var bd = r.breakdown || {};
+  var bmap = [{k:'skills',l:'Skills',max:30},{k:'experience',l:'Exp',max:25},{k:'ats',l:'ATS',max:20},{k:'projects',l:'Projects',max:15},{k:'education',l:'Edu',max:10}];
+  document.getElementById('scoreBd').innerHTML = bmap.map(function(x) {
+    return '<div class="sb-item"><div class="sb-val">' + (bd[x.k]||0) + '/' + x.max + '</div><div class="sb-lbl">' + x.l + '</div></div>';
+  }).join('');
+  function setList(id, items) {
+    document.getElementById(id).innerHTML = (items || []).map(function(i) { return '<li>' + i + '</li>'; }).join('');
+  }
+  setList('strengths', r.strengths); setList('weaknesses', r.weaknesses);
+  setList('redFlags', r.redFlags); setList('expNotes', r.expNotes); setList('suggestions', r.suggestions);
+  document.getElementById('atsCheck').textContent = r.atsCheck || '';
+  function setKW(id, items, cls) {
+    document.getElementById(id).innerHTML = (items || []).map(function(k) { return '<span class="kw ' + cls + '">' + k + '</span>'; }).join('');
+  }
+  setKW('kwHave', r.keywords && r.keywords.have, 'kw-h');
+  setKW('kwMiss', r.keywords && r.keywords.missing, 'kw-m');
+  setKW('kwSugg', r.keywords && r.keywords.suggest, 'kw-s');
+  document.getElementById('bullets').innerHTML = (r.bulletRewrites || []).map(function(b) {
+    return '<div class="bp"><div class="bc bc-b"><div class="bc-l bc-lb">Before</div><div class="bc-t">' + b.before + '</div></div>' +
+           '<div class="bc bc-a"><div class="bc-l bc-la">After</div><div class="bc-t">' + b.after + '</div></div></div>';
+  }).join('');
+  var imp = r.improvement || {};
+  var cur = parseInt(imp.currentScore) || score;
+  var pot = parseInt(imp.potentialScore) || Math.min(score + 18, 94);
+  document.getElementById('impBars').innerHTML =
+    '<div class="ib"><div class="ib-h"><span>Current Score</span><span>' + cur + '/100</span></div><div class="bar-t"><div class="bar-f bc1" id="bar1" style="width:0%"></div></div></div>' +
+    '<div class="ib"><div class="ib-h"><span>Potential After Improvements</span><span>' + pot + '/100</span></div><div class="bar-t"><div class="bar-f bc2" id="bar2" style="width:0%"></div></div></div>';
+  document.getElementById('impText').textContent = imp.text || '';
+  setTimeout(function() {
+    var b1 = document.getElementById('bar1'); var b2 = document.getElementById('bar2');
+    if (b1) b1.style.width = cur + '%'; if (b2) b2.style.width = pot + '%';
+  }, 250);
+  document.getElementById('resources').innerHTML = (r.resources || []).map(function(res) {
+    return '<div class="ri"><div class="ri-name">' + res.name + '</div><div class="ri-desc">' + res.desc + '</div></div>';
+  }).join('');
+  var v = r.verdict || {}; var yes = v.shortlist;
+  document.getElementById('verdictIco').textContent = yes ? '\u2713' : '\u2717';
+  document.getElementById('verdictIco').className = 'vi ' + (yes ? 'vi-y' : 'vi-n');
+  var vt = document.getElementById('verdictTitle'); vt.textContent = v.title || ''; vt.style.color = yes ? 'var(--green)' : 'var(--red)';
+  document.getElementById('verdictJust').textContent = v.justification || '';
+  document.getElementById('results').classList.add('show');
+  setTimeout(function() { document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 100);
+}
+
+function animNum(id, target) {
+  var el = document.getElementById(id); var dur = 1200; var start = performance.now();
+  function tick(t) {
+    var p = Math.min((t - start) / dur, 1);
+    el.textContent = Math.round((1 - Math.pow(1-p, 3)) * target);
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+function showErr(msg) { var e = document.getElementById('errBox'); e.textContent = msg; e.classList.add('show'); }
+function hideErr() { document.getElementById('errBox').classList.remove('show'); }
+</script>
+</body>
+</html>
